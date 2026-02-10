@@ -1,11 +1,11 @@
 """Apifox Import MCP Server - Import OpenAPI to Apifox"""
 
-from fastmcp import Server
+from fastmcp import FastMCP
 import json
 from .apifox_handler import ApifoxHandler
 
 # Initialize FastMCP server
-mcp = Server("Apifox Import Server")
+mcp = FastMCP("Apifox Import Server")
 
 # Initialize handler
 handler = ApifoxHandler()
