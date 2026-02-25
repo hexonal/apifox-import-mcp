@@ -60,8 +60,10 @@ class ApifoxHandler:
             ValueError: If file format is invalid
             Exception: If API request fails
         """
-        # Read file content
-        content = self._read_file(file_path)
+        # Read and normalize file content to JSON string
+        raw = self._read_file(file_path)
+        parsed = self._parse_content(raw, file_path)
+        content = json.dumps(parsed, ensure_ascii=False)
 
         # Construct API request
         url = f"{self.config.api_base}/projects/{self.config.project_id}/import-data"
@@ -70,9 +72,9 @@ class ApifoxHandler:
             "Authorization": f"Bearer {self.config.access_token}",
             "Content-Type": "application/json",
         }
-        payload = {
+        payload: Dict[str, Any] = {
             "importFormat": "openapi",
-            "input": content,
+            "data": content,
             "apiOverwriteMode": api_overwrite_mode,
             "schemaOverwriteMode": schema_overwrite_mode,
         }
