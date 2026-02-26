@@ -12,16 +12,10 @@ A Model Context Protocol (MCP) server for importing OpenAPI documents to Apifox.
 
 ## Installation
 
-### Using uvx (Recommended)
+### Using uvx from Git (Recommended)
 
 ```bash
-uvx apifox-import-mcp
-```
-
-### Using pip
-
-```bash
-pip install apifox-import-mcp
+uvx --from git+https://github.com/hexonal/apifox-import-mcp.git apifox-import-mcp
 ```
 
 ### From Source
@@ -41,7 +35,11 @@ Add to your `.mcp.json`:
   "mcpServers": {
     "apifox-import": {
       "command": "uvx",
-      "args": ["apifox-import-mcp"],
+      "args": [
+        "--from",
+        "git+https://github.com/hexonal/apifox-import-mcp.git",
+        "apifox-import-mcp"
+      ],
       "env": {
         "APIFOX_PROJECT_ID": "your-project-id",
         "APIFOX_ACCESS_TOKEN": "your-access-token"
@@ -50,6 +48,8 @@ Add to your `.mcp.json`:
   }
 }
 ```
+
+If you are using a fork, replace `hexonal/apifox-import-mcp.git` with your own repo URL.
 
 ### Environment Variables
 

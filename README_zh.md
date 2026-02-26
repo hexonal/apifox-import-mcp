@@ -12,16 +12,10 @@
 
 ## 安装
 
-### 使用 uvx（推荐）
+### 使用 uvx + Git（推荐）
 
 ```bash
-uvx apifox-import-mcp
-```
-
-### 使用 pip
-
-```bash
-pip install apifox-import-mcp
+uvx --from git+https://github.com/hexonal/apifox-import-mcp.git apifox-import-mcp
 ```
 
 ### 从源码安装
@@ -41,7 +35,11 @@ pip install -e .
   "mcpServers": {
     "apifox-import": {
       "command": "uvx",
-      "args": ["apifox-import-mcp"],
+      "args": [
+        "--from",
+        "git+https://github.com/hexonal/apifox-import-mcp.git",
+        "apifox-import-mcp"
+      ],
       "env": {
         "APIFOX_PROJECT_ID": "your-project-id",
         "APIFOX_ACCESS_TOKEN": "your-access-token"
@@ -50,6 +48,8 @@ pip install -e .
   }
 }
 ```
+
+如果你使用的是 fork 仓库，请把 `hexonal/apifox-import-mcp.git` 替换成你自己的仓库地址。
 
 ### 环境变量
 
