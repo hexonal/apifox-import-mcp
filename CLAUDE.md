@@ -1,82 +1,71 @@
 # apifox-import-mcp
 
-MCP server 提供 Apifox 导入功能。
+MCP server for importing OpenAPI documents to Apifox via the [Apifox Open API](https://apifox-openapi.apifox.cn/).
 
-## 可用工具
+## Tools
 
 ### import_openapi
-导入 OpenAPI 文档到 Apifox 项目。
 
-**参数：**
-- `file_path`（必需）：OpenAPI YAML/JSON 文件的绝对路径
-- `delete_unmatched`（可选）：是否删除未匹配资源，默认 `true`
-- `api_overwrite_mode`（可选）：API 覆盖模式，默认 `"methodAndPath"`
-  - 选项：`"methodAndPath"`、`"ignore"`、`"all"`
-- `schema_overwrite_mode`（可选）：Schema 覆盖模式，默认 `"title"`
-  - 选项：`"title"`、`"ignore"`、`"all"`
+Import OpenAPI YAML/JSON file to an Apifox project.
 
-**返回值：**
+**Parameters:**
+- `file_path` (required): Absolute path to OpenAPI YAML/JSON file
+- `delete_unmatched` (optional, default: `true`): Delete resources not in the import file
+- `endpoint_overwrite_behavior` (optional, default: `"OVERWRITE_EXISTING"`):
+  - `OVERWRITE_EXISTING` — Replace existing endpoints
+  - `AUTO_MERGE` — Merge changes into existing endpoints
+  - `KEEP_EXISTING` — Skip, keep existing
+  - `CREATE_NEW` — Keep existing, create duplicates
+- `schema_overwrite_behavior` (optional, default: `"OVERWRITE_EXISTING"`):
+  - Same options as above
+
+**Returns:**
 ```json
 {
   "status": "success",
   "data": {
-    "api": {"created": N, "updated": N, "errors": N, "ignored": N},
-    "folder": {"created": N, "updated": N}
+    "endpoint": {"created": 0, "updated": 11, "ignored": 0, "failed": 0},
+    "schema": {"created": 0, "updated": 14, "ignored": 0, "failed": 0},
+    "folder": {"endpoint_created": 0, "schema_created": 0},
+    "security_scheme": {"created": 0, "updated": 1}
   }
 }
 ```
 
 ### validate_openapi
-验证 OpenAPI 文件有效性并提取统计信息。
 
-**参数：**
-- `file_path`（必需）：OpenAPI 文件的绝对路径
+Validate OpenAPI file and extract statistics (no API call).
 
-**返回值：**
+**Parameters:**
+- `file_path` (required): Absolute path to OpenAPI YAML/JSON file
+
+**Returns:**
 ```json
 {
   "status": "success",
   "data": {
     "file": "/path/to/file.yaml",
-    "size": "25.3 KB",
+    "size": "27.6 KB",
     "format": "YAML",
-    "version": "3.0.3",
-    "endpoints": 5,
-    "schemas": 12,
-    "tags": ["Tag1", "Tag2"]
+    "version": "3.1.0",
+    "endpoints": 11,
+    "schemas": 14,
+    "tags": ["Chat", "Images", "Video"]
   }
 }
 ```
 
-## 配置要求
+## Configuration
 
-环境变量：
-- `APIFOX_PROJECT_ID`（必需）：Apifox 项目 ID
-- `APIFOX_ACCESS_TOKEN`（必需）：Apifox 访问令牌
-- `APIFOX_API_BASE`（可选）：API 基础 URL，默认 `https://api.apifox.com/api/v1`
+Environment variables:
+- `APIFOX_PROJECT_ID` (required): Apifox project ID
+- `APIFOX_ACCESS_TOKEN` (required): Apifox personal access token
+- `APIFOX_API_BASE` (optional): API base URL, default `https://api.apifox.com`
 
-## 使用示例
+## API Details
 
-**导入 OpenAPI 文件：**
-```
-用户：将 /Users/flink/gongsi/newapi-openapi-openai.yaml 导入到 Apifox
-Claude：正在调用 import_openapi 工具...
-```
-
-**验证 OpenAPI 文件：**
-```
-用户：验证 /Users/flink/gongsi/newapi-openapi-openai.yaml 文件
-Claude：正在调用 validate_openapi 工具...
-```
-
-## 错误处理
-
-所有工具返回结构化 JSON 响应：
-- 成功：`{"status": "success", "data": {...}}`
-- 失败：`{"status": "error", "message": "错误描述"}`
-
-常见错误：
-- `"File not found: ..."` - 文件不存在
-- `"Invalid OpenAPI format: ..."` - 文件格式无效
-- `"HTTP 401: ..."` - 访问令牌无效
-- `"HTTP 404: ..."` - 项目 ID 无效
+Uses the Apifox Open API endpoint:
+- `POST /v1/projects/{projectId}/import-openapi`
+- Header: `X-Apifox-Api-Version: 2024-03-28`
+- Auth: `Authorization: Bearer {token}`
+- Input: Raw YAML/JSON string (not pre-parsed)

@@ -8,6 +8,15 @@ from pathlib import Path
 from typing import Dict, Any
 
 
+# Valid overwrite behavior values for Apifox Open API
+VALID_OVERWRITE_BEHAVIORS = {
+    "OVERWRITE_EXISTING",
+    "AUTO_MERGE",
+    "KEEP_EXISTING",
+    "CREATE_NEW",
+}
+
+
 class ApifoxConfig:
     """Configuration management for Apifox API."""
 
@@ -16,7 +25,7 @@ class ApifoxConfig:
         self.project_id = os.environ.get("APIFOX_PROJECT_ID")
         self.access_token = os.environ.get("APIFOX_ACCESS_TOKEN")
         self.api_base = os.environ.get(
-            "APIFOX_API_BASE", "https://api.apifox.com/api/v1"
+            "APIFOX_API_BASE", "https://api.apifox.com"
         )
 
         if not self.project_id:
@@ -40,8 +49,8 @@ class ApifoxHandler:
         self,
         file_path: str,
         delete_unmatched: bool,
-        api_overwrite_mode: str,
-        schema_overwrite_mode: str,
+        endpoint_overwrite_behavior: str,
+        schema_overwrite_behavior: str,
     ) -> Dict[str, Any]:
         """
         Import OpenAPI file to Apifox project.
@@ -49,52 +58,58 @@ class ApifoxHandler:
         Args:
             file_path: Absolute path to OpenAPI YAML/JSON file
             delete_unmatched: Whether to delete unmatched resources
-            api_overwrite_mode: API overwrite mode ("methodAndPath", "ignore", etc.)
-            schema_overwrite_mode: Schema overwrite mode ("title", "ignore", etc.)
+            endpoint_overwrite_behavior: How to handle matching endpoints.
+                Options: OVERWRITE_EXISTING, AUTO_MERGE, KEEP_EXISTING, CREATE_NEW
+            schema_overwrite_behavior: How to handle matching schemas.
+                Options: OVERWRITE_EXISTING, AUTO_MERGE, KEEP_EXISTING, CREATE_NEW
 
         Returns:
             Dictionary with import statistics
-
-        Raises:
-            FileNotFoundError: If file does not exist
-            ValueError: If file format is invalid
-            Exception: If API request fails
         """
-        # Read and normalize file content to JSON string
-        raw = self._read_file(file_path)
-        parsed = self._parse_content(raw, file_path)
-        content = json.dumps(parsed, ensure_ascii=False)
+        # Read file content as raw string (Apifox accepts YAML or JSON directly)
+        content = self._read_file(file_path)
+
+        # Validate the content is parseable
+        self._parse_content(content, file_path)
 
         # Construct API request
-        url = f"{self.config.api_base}/projects/{self.config.project_id}/import-data"
+        url = (
+            f"{self.config.api_base}/v1/projects/"
+            f"{self.config.project_id}/import-openapi"
+        )
         headers = {
-            "X-Apifox-Version": "2024-03-28",
+            "X-Apifox-Api-Version": "2024-03-28",
             "Authorization": f"Bearer {self.config.access_token}",
             "Content-Type": "application/json",
         }
-        payload: Dict[str, Any] = {
-            "importFormat": "openapi",
-            "data": content,
-            "apiOverwriteMode": api_overwrite_mode,
-            "schemaOverwriteMode": schema_overwrite_mode,
+
+        options: Dict[str, Any] = {
+            "endpointOverwriteBehavior": endpoint_overwrite_behavior,
+            "schemaOverwriteBehavior": schema_overwrite_behavior,
         }
         if delete_unmatched:
-            payload["deleteUnmatchedResources"] = True
+            options["deleteUnmatchedResources"] = True
+
+        payload = {
+            "input": content,
+            "options": options,
+        }
 
         # Call Apifox API
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=60)
+                url,
+                headers=headers,
+                json=payload,
+                timeout=aiohttp.ClientTimeout(total=120),
             ) as response:
+                text = await response.text()
                 if response.status != 200:
-                    text = await response.text()
-                    raise Exception(f"Import failed: HTTP {response.status}: {text}")
+                    raise Exception(
+                        f"Import failed: HTTP {response.status}: {text}"
+                    )
 
-                result = await response.json()
-                if not result.get("success"):
-                    raise Exception(f"Import failed: {result}")
-
-                # Format and return result
+                result = json.loads(text)
                 return self._format_import_result(result.get("data", {}))
 
     async def validate_file(self, file_path: str) -> Dict[str, Any]:
@@ -106,19 +121,11 @@ class ApifoxHandler:
 
         Returns:
             Dictionary with file info and statistics
-
-        Raises:
-            FileNotFoundError: If file does not exist
-            ValueError: If file format is invalid
         """
-        # Read file content
         content = self._read_file(file_path)
-
-        # Parse YAML/JSON
         data = self._parse_content(content, file_path)
 
-        # Extract statistics
-        file_size = len(content.encode("utf-8")) / 1024  # KB
+        file_size = len(content.encode("utf-8")) / 1024
         file_format = (
             "YAML" if file_path.endswith((".yaml", ".yml")) else "JSON"
         )
@@ -138,37 +145,14 @@ class ApifoxHandler:
         }
 
     def _read_file(self, file_path: str) -> str:
-        """
-        Read file content.
-
-        Args:
-            file_path: Path to file
-
-        Returns:
-            File content as string
-
-        Raises:
-            FileNotFoundError: If file does not exist
-        """
+        """Read file content as string."""
         path = Path(file_path)
         if not path.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
         return path.read_text(encoding="utf-8")
 
     def _parse_content(self, content: str, file_path: str) -> dict:
-        """
-        Parse YAML/JSON content.
-
-        Args:
-            content: File content
-            file_path: File path (for format detection)
-
-        Returns:
-            Parsed dictionary
-
-        Raises:
-            ValueError: If content is invalid
-        """
+        """Parse YAML/JSON content for validation."""
         try:
             if file_path.endswith((".yaml", ".yml")):
                 return yaml.safe_load(content)
@@ -178,28 +162,27 @@ class ApifoxHandler:
             raise ValueError(f"Invalid OpenAPI format: {e}")
 
     def _format_import_result(self, data: dict) -> dict:
-        """
-        Format import result from Apifox API response.
-
-        Args:
-            data: Response data from Apifox API
-
-        Returns:
-            Formatted result dictionary
-        """
-        api_collection = data.get("apiCollection", {})
-        item = api_collection.get("item", {})
-        folder = api_collection.get("folder", {})
-
+        """Format import result from Apifox Open API response."""
+        counters = data.get("counters", {})
         return {
-            "api": {
-                "created": item.get("createCount", 0),
-                "updated": item.get("updateCount", 0),
-                "errors": item.get("errorCount", 0),
-                "ignored": item.get("ignoreCount", 0),
+            "endpoint": {
+                "created": counters.get("endpointCreated", 0),
+                "updated": counters.get("endpointUpdated", 0),
+                "ignored": counters.get("endpointIgnored", 0),
+                "failed": counters.get("endpointFailed", 0),
+            },
+            "schema": {
+                "created": counters.get("schemaCreated", 0),
+                "updated": counters.get("schemaUpdated", 0),
+                "ignored": counters.get("schemaIgnored", 0),
+                "failed": counters.get("schemaFailed", 0),
             },
             "folder": {
-                "created": folder.get("createCount", 0),
-                "updated": folder.get("updateCount", 0),
+                "endpoint_created": counters.get("endpointFolderCreated", 0),
+                "schema_created": counters.get("schemaFolderCreated", 0),
+            },
+            "security_scheme": {
+                "created": counters.get("securitySchemeCreated", 0),
+                "updated": counters.get("securitySchemeUpdated", 0),
             },
         }
