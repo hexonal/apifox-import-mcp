@@ -5,7 +5,7 @@ import json
 import yaml
 import aiohttp
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 
 # Valid overwrite behavior values for Apifox Open API
@@ -48,9 +48,15 @@ class ApifoxHandler:
     async def import_file(
         self,
         file_path: str,
-        delete_unmatched: bool,
-        endpoint_overwrite_behavior: str,
-        schema_overwrite_behavior: str,
+        delete_unmatched: bool = True,
+        endpoint_overwrite_behavior: str = "OVERWRITE_EXISTING",
+        schema_overwrite_behavior: str = "OVERWRITE_EXISTING",
+        update_folder_of_changed_endpoint: bool = True,
+        prepend_base_path: bool = False,
+        target_endpoint_folder_id: Optional[int] = None,
+        target_schema_folder_id: Optional[int] = None,
+        target_branch_id: Optional[int] = None,
+        module_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Import OpenAPI file to Apifox project.
@@ -58,10 +64,14 @@ class ApifoxHandler:
         Args:
             file_path: Absolute path to OpenAPI YAML/JSON file
             delete_unmatched: Whether to delete unmatched resources
-            endpoint_overwrite_behavior: How to handle matching endpoints.
-                Options: OVERWRITE_EXISTING, AUTO_MERGE, KEEP_EXISTING, CREATE_NEW
-            schema_overwrite_behavior: How to handle matching schemas.
-                Options: OVERWRITE_EXISTING, AUTO_MERGE, KEEP_EXISTING, CREATE_NEW
+            endpoint_overwrite_behavior: How to handle matching endpoints
+            schema_overwrite_behavior: How to handle matching schemas
+            update_folder_of_changed_endpoint: Whether to update folder of existing endpoints
+            prepend_base_path: Whether to prepend base path to endpoint paths
+            target_endpoint_folder_id: Target folder ID for endpoints
+            target_schema_folder_id: Target folder ID for schemas
+            target_branch_id: Target branch ID
+            module_id: Target module ID
 
         Returns:
             Dictionary with import statistics
@@ -86,9 +96,19 @@ class ApifoxHandler:
         options: Dict[str, Any] = {
             "endpointOverwriteBehavior": endpoint_overwrite_behavior,
             "schemaOverwriteBehavior": schema_overwrite_behavior,
+            "updateFolderOfChangedEndpoint": update_folder_of_changed_endpoint,
+            "prependBasePath": prepend_base_path,
         }
         if delete_unmatched:
             options["deleteUnmatchedResources"] = True
+        if target_endpoint_folder_id is not None:
+            options["targetEndpointFolderId"] = target_endpoint_folder_id
+        if target_schema_folder_id is not None:
+            options["targetSchemaFolderId"] = target_schema_folder_id
+        if target_branch_id is not None:
+            options["targetBranchId"] = target_branch_id
+        if module_id is not None:
+            options["moduleId"] = module_id
 
         payload = {
             "input": content,
